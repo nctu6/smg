@@ -116,6 +116,13 @@ pub struct EngineCoreReadyResponse {
     /// out or sends it as nil.
     #[serde(default, deserialize_with = "nil_as_empty_map")]
     pub positional_layouts: BTreeMap<String, Vec<String>>,
+    /// TokenSpeed: whether a multimodal item's grid tensors feed MRoPE
+    /// positions the frontend owes and this wire cannot carry (`Some(true)`),
+    /// or the items pass as they are (`Some(false)`: a patch-layout grid, or
+    /// an engine that derives the positions itself). `None` from an engine
+    /// that does not say.
+    #[serde(default)]
+    pub mrope_positions: Option<bool>,
 }
 
 /// A map an engine may send as nil (a Python `None` in a struct that omits

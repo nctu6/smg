@@ -755,15 +755,18 @@ impl ZmqEngineClient {
     /// fan-out submitted to the engine, each sub tagged with its proto
     /// `index`, left unmerged so a caller can end one choice without the
     /// others (the gRPC servicer matches string stops per choice).
-    /// Grid tensors keep the conservative reading here ([`GridTensors::Positions`]):
-    /// the router's direct-ZMQ path, which calls this, carries no model facts, so
-    /// an item with a vision grid is refused there as before; the Rust servicer,
-    /// which knows the model, calls [`Self::generate_tokenspeed_streams_for_model`].
+    /// The router's direct-ZMQ path calls this: grid tensors follow the
+    /// engine's own `mrope_positions` fact from its ready response, and keep
+    /// the conservative reading ([`GridTensors::Positions`]) when it reports
+    /// none; the Rust servicer, which knows the model, calls
+    /// [`Self::generate_tokenspeed_streams_for_model`].
     pub async fn generate_tokenspeed_streams(
         &self,
         req: tokenspeed_proto::GenerateRequest,
     ) -> Result<Vec<TokenSpeedGenerateStream>, tonic::Status> {
-        self.generate_tokenspeed_streams_for_model(req, GridTensors::Positions)
+        let grid_tensors =
+            GridTensors::for_model(self.ready_response().and_then(|r| r.mrope_positions));
+        self.generate_tokenspeed_streams_for_model(req, grid_tensors)
             .await
     }
 
