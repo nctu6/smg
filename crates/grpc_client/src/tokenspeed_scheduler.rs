@@ -155,6 +155,7 @@ impl TokenSpeedSchedulerClient {
             top_logprobs_num: body.top_logprobs.unwrap_or(0) as i32,
             stream: body.stream,
             mm_inputs: multimodal_inputs,
+            lora_name: body.lora_path.clone(),
             ..Default::default()
         })
     }
@@ -188,6 +189,7 @@ impl TokenSpeedSchedulerClient {
             // Attention-DP pin injected later via
             // ProtoGenerateRequest::set_data_parallel_rank, if applicable.
             data_parallel_rank: None,
+            lora_name: body.lora_path.clone().or_else(|| body.lora_id.clone()),
         })
     }
 
@@ -252,6 +254,7 @@ impl TokenSpeedSchedulerClient {
             logprob_start_len: Some(-1),
             top_logprobs_num: body.logprobs.unwrap_or(0) as i32,
             stream: body.stream,
+            lora_name: body.lora_path.clone(),
             ..Default::default()
         })
     }

@@ -352,6 +352,7 @@ pub(crate) fn translate_request_tokenspeed_for(
         stream: req.stream,
         input_ids_unpadded,
         multimodal_inputs,
+        lora_name: req.lora_name,
         // Every other field keeps its neutral default (text requests do not
         // even emit the fields after `stream`; the engine fills them from
         // defaults).

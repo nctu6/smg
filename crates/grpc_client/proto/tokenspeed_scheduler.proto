@@ -137,6 +137,9 @@ message GenerateRequest {
   // residue (room % dp_size) stays the authoritative rank carrier. Only
   // forwarded when the engine advertises attention-DP support (dp_size label).
   optional int32 data_parallel_rank = 12;
+  // The LoRA adapter to serve the request with: a name the engine loaded
+  // (`--lora-modules NAME=PATH`). Absent for the base model.
+  optional string lora_name = 13;
 }
 
 // EPD encode->prefill pairing handed to a prefill worker. Each multimodal item

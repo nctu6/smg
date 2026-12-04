@@ -93,6 +93,8 @@ pub struct TokenizedGenerateReqInput {
     /// bypasses the engine's `InputProcessor`, which does that rewriting on
     /// other paths.
     pub multimodal_inputs: Option<TokenSpeedWireMmInputs>,
+    /// The LoRA adapter name (wire index 28); `None` for the base model.
+    pub lora_name: Option<String>,
 }
 
 impl Default for TokenizedGenerateReqInput {
@@ -112,6 +114,7 @@ impl Default for TokenizedGenerateReqInput {
             stream: false,
             input_ids_unpadded: None,
             multimodal_inputs: None,
+            lora_name: None,
         }
     }
 }
@@ -124,8 +127,19 @@ impl Serialize for TokenizedGenerateReqInput {
         // the engine's declared defaults for the unmodeled fields between
         // `stream` (10) and `input_ids_unpadded` (21); msgspec fills fields
         // after the last emitted element from defaults either way.
-        let multimodal = self.multimodal_inputs.is_some() || self.input_ids_unpadded.is_some();
-        let mut tuple = serializer.serialize_tuple(if multimodal { 23 } else { 11 })?;
+        // A LoRA request reaches wire index 28 (`lora_name`), emitting the
+        // declared defaults of the fields between.
+        let lora = self.lora_name.is_some();
+        let multimodal =
+            lora || self.multimodal_inputs.is_some() || self.input_ids_unpadded.is_some();
+        let len = if lora {
+            29
+        } else if multimodal {
+            23
+        } else {
+            11
+        };
+        let mut tuple = serializer.serialize_tuple(len)?;
         tuple.serialize_element(TOKENIZED_GENERATE_REQ_INPUT_TAG)?;
         tuple.serialize_element(&self.rid)?;
         tuple.serialize_element(&self.http_worker_ipc)?;
@@ -150,6 +164,15 @@ impl Serialize for TokenizedGenerateReqInput {
             tuple.serialize_element(&NIL)?; // input_extra_infos
             tuple.serialize_element(&self.input_ids_unpadded)?;
             tuple.serialize_element(&self.multimodal_inputs)?;
+        }
+        if lora {
+            const NO_TOKENS: [u32; 0] = [];
+            tuple.serialize_element(&NIL)?; // validation_error
+            tuple.serialize_element(&NIL)?; // data_parallel_rank
+            tuple.serialize_element(&NIL)?; // cache_session_id
+            tuple.serialize_element(&NIL)?; // cache_group_id
+            tuple.serialize_element(&NO_TOKENS)?; // shared_prefix_tokens
+            tuple.serialize_element(&self.lora_name)?;
         }
         tuple.end()
     }
@@ -183,6 +206,7 @@ impl<'de> Deserialize<'de> for TokenizedGenerateReqInput {
                     // drains everything after `stream`.
                     input_ids_unpadded: None,
                     multimodal_inputs: None,
+                    lora_name: None,
                 };
                 drain_trailing(&mut seq)?;
                 Ok(request)
@@ -245,6 +269,33 @@ mod tests {
             stream: true,
             ..TokenizedGenerateReqInput::default()
         }
+    }
+
+    /// A LoRA request emits every field through `lora_name` (index 28),
+    /// with the engine's declared defaults in between.
+    #[test]
+    fn lora_request_reaches_the_lora_name_field() {
+        let request = TokenizedGenerateReqInput {
+            lora_name: Some("sql".to_string()),
+            ..vector_request()
+        };
+        let Value::Array(fields) = decode_value(&encode_msgpack(&request).unwrap()).unwrap()
+        else {
+            panic!("expected an array");
+        };
+        assert_eq!(fields.len(), 29);
+        assert_eq!(fields[4], Value::Array(vec![1.into(), 2.into(), 3.into()]));
+        for (index, field) in fields.iter().enumerate().take(27).skip(23) {
+            assert_eq!(*field, Value::Nil, "field {index}");
+        }
+        assert_eq!(fields[27], Value::Array(Vec::new()));
+        assert_eq!(fields[28], Value::from("sql"));
+        // A base-model text request keeps the short prefix.
+        let Value::Array(base) = decode_value(&encode_msgpack(&vector_request()).unwrap()).unwrap()
+        else {
+            panic!("expected an array");
+        };
+        assert_eq!(base.len(), 11);
     }
 
     #[test]
